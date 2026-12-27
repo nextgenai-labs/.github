@@ -11,7 +11,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -50,11 +50,11 @@ COLORS = {
 FALLBACK = "#8b949e"
 EMOJI = re.compile(
     "["
-    "\U0001F000-\U0001FAFF"
-    "\U0001F900-\U0001F9FF"
-    "\U00002600-\U000027BF"
-    "\U0000FE00-\U0000FE0F"
-    "\U0001F1E6-\U0001F1FF"
+    "\U0001f000-\U0001faff"
+    "\U0001f900-\U0001f9ff"
+    "\U00002600-\U000027bf"
+    "\U0000fe00-\U0000fe0f"
+    "\U0001f1e6-\U0001f1ff"
     "\u200d\u20e3"
     "]"
 )
@@ -87,7 +87,12 @@ def _esc(text: str, limit: int = 0) -> str:
         return ""
     text = str(text).strip().replace("\n", " ").replace("\r", " ")
     text = EMOJI.sub("", text)
-    text = text.replace("|", "\\|").replace("`", "'").replace("<", "&lt;").replace(">", "&gt;")
+    text = (
+        text.replace("|", "\\|")
+        .replace("`", "'")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
     if limit and len(text) > limit:
         text = text[: limit - 1].rstrip() + "…"
     return text
@@ -95,11 +100,13 @@ def _esc(text: str, limit: int = 0) -> str:
 
 def main():
     repos = (
-        _request(f"https://api.github.com/orgs/{ORG}/repos?per_page=100&type=public&sort=updated")
+        _request(
+            f"https://api.github.com/orgs/{ORG}/repos?per_page=100&type=public&sort=updated"
+        )
         or []
     )
     repos = [r for r in repos if not r.get("fork") and r.get("name") not in SKIP]
-    now_ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    now_ts = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
     total_stars = sum(int(r.get("stargazers_count") or 0) for r in repos)
 
@@ -108,9 +115,13 @@ def main():
         full_name = repo.get("full_name", "")
         latest = "—"
         if full_name:
-            data = _request(f"https://api.github.com/repos/{full_name}/commits?per_page=1")
+            data = _request(
+                f"https://api.github.com/repos/{full_name}/commits?per_page=1"
+            )
             if data:
-                latest = (data[0].get("commit") or {}).get("message", "—").splitlines()[0]
+                latest = (
+                    (data[0].get("commit") or {}).get("message", "—").splitlines()[0]
+                )
         repo["_latest"] = latest
 
     # language mix
@@ -123,16 +134,22 @@ def main():
     top_langs = sorted(lang_totals.items(), key=lambda kv: -kv[1])
 
     # most starred
-    starred = sorted(repos, key=lambda r: int(r.get("stargazers_count") or 0), reverse=True)[:4]
+    starred = sorted(
+        repos, key=lambda r: int(r.get("stargazers_count") or 0), reverse=True
+    )[:4]
     starred = [r for r in starred if int(r.get("stargazers_count") or 0) > 0]
 
     lines = []
-    lines.append("**Live status — auto-refreshed hourly by GitHub Actions** · last run "
-                 f"`{now_ts}`")
+    lines.append(
+        "**Live status — auto-refreshed hourly by GitHub Actions** · last run "
+        f"`{now_ts}`"
+    )
     lines.append("")
-    lines.append(f"![Repos](https://img.shields.io/badge/Public_repos-{len(repos)}-34d399?"
-                 "style=for-the-badge) "
-                 f"![Stars](https://img.shields.io/badge/Total_stars-{total_stars}-6c8cff?style=for-the-badge)")
+    lines.append(
+        f"![Repos](https://img.shields.io/badge/Public_repos-{len(repos)}-34d399?"
+        "style=for-the-badge) "
+        f"![Stars](https://img.shields.io/badge/Total_stars-{total_stars}-6c8cff?style=for-the-badge)"
+    )
     lines.append("")
 
     lines.append("**Open-source repos**")
@@ -141,8 +158,10 @@ def main():
     lines.append("| --- | --- | --- | --- | --- | --- |")
     for repo in sorted(repos, key=lambda r: r.get("pushed_at") or "", reverse=True):
         lang = repo.get("language")
-        dot = (f"<img width=14 src='https://img.shields.io/badge/%E2%80%8B-%E2%80%8B-"
-               f"%23{_lang_hex(lang)}' title='{_esc(lang)}'>")
+        dot = (
+            f"<img width=14 src='https://img.shields.io/badge/%E2%80%8B-%E2%80%8B-"
+            f"%23{_lang_hex(lang)}' title='{_esc(lang)}'>"
+        )
         lines.append(
             f"| {dot} | [{repo.get('name')}](https://github.com/{repo.get('full_name')}) "
             f"| {repo.get('stargazers_count') or 0} "
@@ -160,8 +179,10 @@ def main():
         for repo in starred:
             name = repo.get("name")
             desc = _esc(repo.get("description"), 90) or "—"
-            lines.append(f"| [{name}](https://github.com/{repo.get('full_name')}) | "
-                         f"{repo.get('stargazers_count')} | {desc} |")
+            lines.append(
+                f"| [{name}](https://github.com/{repo.get('full_name')}) | "
+                f"{repo.get('stargazers_count')} | {desc} |"
+            )
 
     if top_langs:
         lines.append("")
